@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Bagpipe">
+<meta name="theme-color" content="#1b2a20">
+<link rel="apple-touch-icon" href="../icons/icon-180.png">
+<link rel="manifest" href="../manifest.webmanifest">
+<title>Bagpipe</title>
+<style>
+  :root {
+    --hole: min(17vh, 24vw, 120px);
+    --wood: #3b2414;
+    --wood-light: #6b4226;
+    --ivory: #efe6d2;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: var(--ivory);
+    background-color: #1b2a20;
+    /* tartan */
+    background-image:
+      repeating-linear-gradient(90deg, rgba(150,20,30,.28) 0 14px, transparent 14px 60px, rgba(0,0,0,.25) 60px 66px, transparent 66px 90px),
+      repeating-linear-gradient(0deg, rgba(150,20,30,.28) 0 14px, transparent 14px 60px, rgba(0,0,0,.25) 60px 66px, transparent 66px 90px),
+      repeating-linear-gradient(45deg, rgba(255,255,255,.03) 0 2px, transparent 2px 4px);
+  }
+  #app {
+    height: 100%;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 2vw;
+    padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+  .hand {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 1.6vh;
+  }
+  .chanter {
+    display: flex; flex-direction: column; align-items: center; gap: 1.6vh;
+    padding: 2.2vh 2.4vh;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #1f130a, var(--wood) 25%, var(--wood-light) 50%, var(--wood) 75%, #1f130a);
+    box-shadow: 0 8px 24px rgba(0,0,0,.55), inset 0 0 0 2px rgba(0,0,0,.35);
+  }
+  .hole {
+    width: calc(var(--hole) + 14px); height: calc(var(--hole) + 14px);
+    display: grid; place-items: center;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+  .cup {
+    pointer-events: none;
+    width: var(--hole); height: var(--hole); border-radius: 50%;
+    background: radial-gradient(circle at 50% 45%, #000 0 34%, #140b05 35% 52%, #2a190c 53% 100%);
+    box-shadow: inset 0 4px 10px rgba(0,0,0,.9), 0 1px 0 rgba(255,255,255,.12);
+    transition: transform .04s, background .04s;
+    position: relative;
+  }
+  .hole.covered .cup {
+    background: radial-gradient(circle at 42% 38%, #f6c9a8 0 18%, #e2a684 45%, #b87856 100%);
+    box-shadow: 0 3px 8px rgba(0,0,0,.6), inset 0 -4px 8px rgba(0,0,0,.25);
+    transform: scale(.96);
+  }
+  .label {
+    pointer-events: none;
+    font-size: 11px; letter-spacing: .04em; opacity: .55; text-transform: uppercase;
+    margin-top: -1vh;
+  }
+  .center {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh;
+    min-width: 30vw;
+  }
+  #note {
+    font-size: min(16vh, 13vw); font-weight: 800; line-height: 1;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 4px 16px rgba(0,0,0,.6);
+    min-height: 1em;
+  }
+  #noteSub { font-size: 14px; opacity: .7; margin-top: -1vh; min-height: 1.2em; }
+  button {
+    font: inherit; font-weight: 700; font-size: 15px;
+    color: var(--ivory);
+    background: rgba(0,0,0,.45);
+    border: 2px solid rgba(239,230,210,.35);
+    border-radius: 14px;
+    padding: 12px 16px;
+    min-width: 180px;
+    cursor: pointer;
+  }
+  button.on { background: #a3192b; border-color: #e7b6bd; }
+  #blow { font-size: 18px; padding: 16px 22px; }
+  #thumb { min-width: 0; font-size: 13px; padding: 10px 12px; line-height: 1.2; }
+  #thumb.open { background: #c8962c; border-color: #ffe2a0; color: #1b1206; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  a.home { color: var(--ivory); opacity: .6; font-size: 13px; text-decoration: none; }
+  .hint { font-size: 12px; opacity: .55; text-align: center; max-width: 34ch; }
+  @media (orientation: portrait) {
+    :root { --hole: min(10vh, 26vw, 110px); }
+    #app { grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; gap: 1.5vh 2vw; }
+    .center { grid-column: 1 / -1; grid-row: 1; min-width: 0; gap: 1vh; }
+    #note { font-size: 7vh; }
+    .hint, a.home { display: none; }
+    button { min-width: 140px; padding: 10px 14px; }
+    #blow { padding: 12px 18px; }
+    .hand, .chanter { gap: 1.2vh; }
+    .hand { justify-content: flex-start; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- LEFT side: top hand (left hand): back thumb hole + 3 front holes -->
+  <div class="hand" id="leftHand">
+    <button id="thumb" aria-pressed="false">Back hole (L thumb)<br><b>CLOSED</b></button>
+    <div class="chanter">
+      <div class="hole" data-i="1"><div class="cup"></div></div>
+      <div class="hole" data-i="2"><div class="cup"></div></div>
+      <div class="hole" data-i="3"><div class="cup"></div></div>
+    </div>
+    <div class="label">Left hand</div>
+  </div>
+
+  <div class="center">
+    <div id="note">–</div>
+    <div id="noteSub">Tap “Start pipes” or touch a hole</div>
+    <button id="blow">▶ Start pipes</button>
+    <div class="row">
+      <button id="drones" class="on">Drones: ON</button>
+    </div>
+    <div class="hint">Hold your fingers on the holes to cover them, just like a real chanter. Lift a finger to open that hole.</div>
+    <a class="home" href="../">← All instruments</a>
+  </div>
+
+  <!-- RIGHT side: bottom hand (right hand): 4 front holes -->
+  <div class="hand" id="rightHand">
+    <div class="chanter">
+      <div class="hole" data-i="4"><div class="cup"></div></div>
+      <div class="hole" data-i="5"><div class="cup"></div></div>
+      <div class="hole" data-i="6"><div class="cup"></div></div>
+      <div class="hole" data-i="7"><div class="cup"></div></div>
+    </div>
+    <div class="label">Right hand</div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ---------- Fingering ----------
+  // Hole order from the top of the chanter:
+  // 0 = back (left thumb), 1-3 = left hand index/middle/ring,
+  // 4-7 = right hand index/middle/ring/little finger.
+  // The note is set by the highest open hole (bagpipe chanters have no octave key).
+  const NOTES = [
+    { name: 'High A', short: 'A', ratio: 2 },     // thumb hole open
+    { name: 'High G', short: 'G', ratio: 7/4 },   // left index open
+    { name: 'F♯',     short: 'F♯', ratio: 5/3 },
+    { name: 'E',      short: 'E', ratio: 3/2 },
+    { name: 'D',      short: 'D', ratio: 4/3 },
+    { name: 'C♯',     short: 'C♯', ratio: 5/4 },
+    { name: 'B',      short: 'B', ratio: 9/8 },
+    { name: 'Low A',  short: 'A', ratio: 1 },     // only little finger open
+  ];
+  const LOW_G = { name: 'Low G', short: 'G', ratio: 7/8 }; // every hole covered
+  const LOW_A_HZ = 476; // modern pipe-band pitch for the chanter's Low A
+
+  const covered = new Array(8).fill(false);
+  let thumbOpen = false;          // the back hole stays closed until the button opens it
+  let playing = false;
+  let dronesOn = true;
+
+  function currentNote() {
+    const cov = covered.slice();
+    cov[0] = !thumbOpen;
+    const firstOpen = cov.findIndex(c => !c);
+    return firstOpen === -1 ? LOW_G : NOTES[firstOpen];
+  }
+
+  // ---------- Sound ----------
+  let ctx, chanterOsc, chanterGain, droneBus, drones = [];
+
+  function wave(n, amp) {
+    const real = new Float32Array(n + 1), imag = new Float32Array(n + 1);
+    for (let k = 1; k <= n; k++) imag[k] = amp(k);
+    return ctx.createPeriodicWave(real, imag);
+  }
+
+  function initAudio() {
+    if (ctx) return;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.ratio.value = 4;
+    const master = ctx.createGain(); master.gain.value = 0.9;
+    master.connect(comp).connect(ctx.destination);
+
+    // Chanter: bright, reedy, buzzing double-reed tone
+    chanterOsc = ctx.createOscillator();
+    chanterOsc.setPeriodicWave(wave(40, k => (k % 2 ? 1 : 0.85) / Math.pow(k, 0.72)));
+    chanterOsc.frequency.value = LOW_A_HZ;
+    const shaper = ctx.createWaveShaper();
+    const curve = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(2.2 * x); }
+    shaper.curve = curve;
+    const pre = ctx.createGain(); pre.gain.value = 0.6;
+    const body = ctx.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 1700; body.Q.value = 0.9; body.gain.value = 6;
+    const nasal = ctx.createBiquadFilter(); nasal.type = 'peaking'; nasal.frequency.value = 3200; nasal.Q.value = 1.5; nasal.gain.value = 4;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 7500;
+    chanterGain = ctx.createGain(); chanterGain.gain.value = 0;
+    chanterOsc.connect(pre).connect(shaper).connect(body).connect(nasal).connect(lp).connect(chanterGain).connect(master);
+    chanterOsc.start();
+
+    // Drones: two tenors (one octave below Low A) and one bass (two octaves below)
+    droneBus = ctx.createGain(); droneBus.gain.value = dronesOn ? 1 : 0;
+    droneBus.connect(master);
+    const droneWave = wave(30, k => (k % 2 ? 1 : 0.55) / k);
+    [
+      { f: LOW_A_HZ / 2, detune: 0,   vol: 0.11 },
+      { f: LOW_A_HZ / 2, detune: 2.5, vol: 0.09 },
+      { f: LOW_A_HZ / 4, detune: 0,   vol: 0.16 },
+    ].forEach(d => {
+      const o = ctx.createOscillator();
+      o.setPeriodicWave(droneWave);
+      o.frequency.value = d.f; o.detune.value = d.detune;
+      const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2200;
+      const g = ctx.createGain(); g.gain.value = 0;
+      o.connect(f).connect(g).connect(droneBus);
+      o.start();
+      drones.push({ osc: o, gain: g, base: d.f, vol: d.vol });
+    });
+  }
+
+  function setChanterPitch(immediate) {
+    if (!ctx || !playing) return;
+    const f = LOW_A_HZ * currentNote().ratio;
+    const p = chanterOsc.frequency, t = ctx.currentTime;
+    p.cancelScheduledValues(t);
+    if (immediate) p.setValueAtTime(f, t);
+    else p.setTargetAtTime(f, t, 0.004); // very fast, so grace notes stay crisp
+  }
+
+  function startPipes() {
+    initAudio();
+    if (ctx.state !== 'running') ctx.resume();
+    if (playing) return;
+    playing = true;
+    const t = ctx.currentTime;
+    drones.forEach((d, i) => {
+      d.osc.frequency.cancelScheduledValues(t);
+      d.osc.frequency.setValueAtTime(d.base * 0.9, t);
+      d.osc.frequency.setTargetAtTime(d.base, t, 0.08);
+      d.gain.gain.cancelScheduledValues(t);
+      d.gain.gain.setValueAtTime(d.gain.gain.value, t);
+      d.gain.gain.setTargetAtTime(d.vol, t + i * 0.05, 0.12);
+    });
+    setChanterPitch(true);
+    chanterGain.gain.cancelScheduledValues(t);
+    chanterGain.gain.setValueAtTime(chanterGain.gain.value, t);
+    chanterGain.gain.setTargetAtTime(0.32, t, 0.05);
+    render();
+  }
+
+  function stopPipes() {
+    if (!ctx || !playing) return;
+    playing = false;
+    const t = ctx.currentTime;
+    // The classic "dying groan" as the bag runs out of air
+    const cf = chanterOsc.frequency;
+    cf.cancelScheduledValues(t); cf.setValueAtTime(cf.value, t);
+    cf.exponentialRampToValueAtTime(cf.value * 0.72, t + 0.6);
+    chanterGain.gain.cancelScheduledValues(t);
+    chanterGain.gain.setValueAtTime(chanterGain.gain.value, t);
+    chanterGain.gain.setTargetAtTime(0, t + 0.15, 0.15);
+    drones.forEach(d => {
+      d.osc.frequency.cancelScheduledValues(t);
+      d.osc.frequency.setValueAtTime(d.osc.frequency.value, t);
+      d.osc.frequency.exponentialRampToValueAtTime(d.base * 0.8, t + 0.8);
+      d.gain.gain.cancelScheduledValues(t);
+      d.gain.gain.setValueAtTime(d.gain.gain.value, t);
+      d.gain.gain.setTargetAtTime(0, t + 0.2, 0.18);
+    });
+    render();
+  }
+
+  // ---------- UI ----------
+  const holes = [...document.querySelectorAll('.hole')];
+  const noteEl = document.getElementById('note');
+  const subEl = document.getElementById('noteSub');
+  const blowBtn = document.getElementById('blow');
+  const thumbBtn = document.getElementById('thumb');
+  const droneBtn = document.getElementById('drones');
+
+  function render() {
+    holes.forEach(h => h.classList.toggle('covered', covered[+h.dataset.i]));
+    const n = currentNote();
+    noteEl.textContent = n.name;
+    subEl.textContent = playing ? 'Playing' : 'Pipes stopped – tap Start or touch a hole';
+    blowBtn.textContent = playing ? '■ Stop pipes' : '▶ Start pipes';
+    blowBtn.classList.toggle('on', playing);
+    thumbBtn.innerHTML = 'Back hole (L thumb)<br><b>' + (thumbOpen ? 'OPEN' : 'CLOSED') + '</b>';
+    thumbBtn.classList.toggle('open', thumbOpen);
+    thumbBtn.setAttribute('aria-pressed', String(thumbOpen));
+    droneBtn.textContent = 'Drones: ' + (dronesOn ? 'ON' : 'OFF');
+    droneBtn.classList.toggle('on', dronesOn);
+  }
+
+  function changed() {
+    setChanterPitch(false);
+    render();
+  }
+
+  // Multi-touch: every finger on the screen covers whatever hole is under it,
+  // and you can slide a finger from one hole to another.
+  const pointers = new Map();
+  function recompute() {
+    const next = new Array(8).fill(false);
+    for (const p of pointers.values()) {
+      const el = document.elementFromPoint(p.x, p.y);
+      const hole = el && el.closest('.hole');
+      if (hole) next[+hole.dataset.i] = true;
+    }
+    for (const k of keysDown) next[k] = true;
+    let diff = false;
+    for (let i = 1; i < 8; i++) if (next[i] !== covered[i]) { covered[i] = next[i]; diff = true; }
+    if (diff) changed();
+  }
+
+  document.addEventListener('pointerdown', e => {
+    if (e.target.closest('button, a')) return;
+    const onHole = e.target.closest('.hole');
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (onHole && !playing) startPipes();
+    recompute();
+    e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('pointermove', e => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    recompute();
+  });
+  const release = e => { if (pointers.delete(e.pointerId)) recompute(); };
+  document.addEventListener('pointerup', release);
+  document.addEventListener('pointercancel', release);
+  document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+  document.addEventListener('gesturestart', e => e.preventDefault());
+  document.addEventListener('contextmenu', e => e.preventDefault());
+
+  blowBtn.addEventListener('click', () => playing ? stopPipes() : startPipes());
+  thumbBtn.addEventListener('click', () => { thumbOpen = !thumbOpen; changed(); });
+  droneBtn.addEventListener('click', () => {
+    dronesOn = !dronesOn;
+    if (droneBus) droneBus.gain.setTargetAtTime(dronesOn ? 1 : 0, ctx.currentTime, 0.05);
+    render();
+  });
+
+  // Keyboard (for a computer or an iPad keyboard): hold keys to cover holes
+  // Left hand: E R T   Right hand: U I O P   Thumb: Q toggles   Space: start/stop
+  const KEYMAP = { e: 1, r: 2, t: 3, u: 4, i: 5, o: 6, p: 7 };
+  const keysDown = new Set();
+  document.addEventListener('keydown', e => {
+    if (e.repeat) return;
+    const k = e.key.toLowerCase();
+    if (k === ' ') { e.preventDefault(); playing ? stopPipes() : startPipes(); return; }
+    if (k === 'q') { thumbOpen = !thumbOpen; changed(); return; }
+    if (k in KEYMAP) { if (!playing) startPipes(); keysDown.add(KEYMAP[k]); recompute(); }
+  });
+  document.addEventListener('keyup', e => {
+    const k = e.key.toLowerCase();
+    if (k in KEYMAP) { keysDown.delete(KEYMAP[k]); recompute(); }
+  });
+
+  // iOS suspends audio when the app goes to the background
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopPipes();
+  });
+
+  // Exposed for automated testing only
+  window.__bagpipe = { currentNote, covered, get freq() { return chanterOsc && chanterOsc.frequency.value; } };
+
+  render();
+})();
+</script>
+</body>
+</html>
