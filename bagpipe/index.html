@@ -188,6 +188,7 @@
   let thumbOpen = false;          // the back hole stays closed until the button opens it
   let playing = false;
   let dronesOn = true;
+  let held = false;               // device dropped a full handful of fingers: keep Low G
 
   function currentNote() {
     const cov = covered.slice();
@@ -197,67 +198,76 @@
   }
 
   // ---------- Sound ----------
-  let ctx, chanterOsc, chanterGain, droneBus, drones = [];
+  // Recorded notes, one seamless loop each, already tuned to the pipe scale.
+  // All loops run the whole time; fingering only fades between them, so notes
+  // change at once with no gap, like the constant air of a real chanter.
+  const FILES = { 'Low G': 'low-g', 'Low A': 'low-a', 'B': 'b', 'C♯': 'c', 'D': 'd',
+                  'E': 'e', 'F♯': 'f', 'High G': 'high-g', 'High A': 'high-a', drones: 'drones' };
+  let ctx, bag, droneBus, sources = [], voices = {}, loaded = null, failed = false;
 
-  function wave(n, amp) {
-    const real = new Float32Array(n + 1), imag = new Float32Array(n + 1);
-    for (let k = 1; k <= n; k++) imag[k] = amp(k);
-    return ctx.createPeriodicWave(real, imag);
-  }
+  const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const loading = Promise.all(Object.entries(FILES).map(async ([name, file]) => {
+    const r = await fetch('audio/' + file + '.wav');
+    if (!r.ok) throw new Error(file + ' ' + r.status);
+    const data = await r.arrayBuffer();
+    return [name, await new Promise((ok, no) => new Offline(1, 1, 44100).decodeAudioData(data, ok, no))];
+  })).then(list => { loaded = Object.fromEntries(list); }, () => { failed = true; });
 
   function initAudio() {
     if (ctx) return;
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
     ctx = new (window.AudioContext || window.webkitAudioContext)();
-
     const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -14; comp.ratio.value = 4;
-    const master = ctx.createGain(); master.gain.value = 0.9;
-    master.connect(comp).connect(ctx.destination);
-
-    // Chanter: bright, reedy, buzzing double-reed tone
-    chanterOsc = ctx.createOscillator();
-    chanterOsc.setPeriodicWave(wave(40, k => (k % 2 ? 1 : 0.85) / Math.pow(k, 0.72)));
-    chanterOsc.frequency.value = LOW_A_HZ;
-    const shaper = ctx.createWaveShaper();
-    const curve = new Float32Array(1024);
-    for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(2.2 * x); }
-    shaper.curve = curve;
-    const pre = ctx.createGain(); pre.gain.value = 0.6;
-    const body = ctx.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 1700; body.Q.value = 0.9; body.gain.value = 6;
-    const nasal = ctx.createBiquadFilter(); nasal.type = 'peaking'; nasal.frequency.value = 3200; nasal.Q.value = 1.5; nasal.gain.value = 4;
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 7500;
-    chanterGain = ctx.createGain(); chanterGain.gain.value = 0;
-    chanterOsc.connect(pre).connect(shaper).connect(body).connect(nasal).connect(lp).connect(chanterGain).connect(master);
-    chanterOsc.start();
-
-    // Drones: two tenors (one octave below Low A) and one bass (two octaves below)
-    droneBus = ctx.createGain(); droneBus.gain.value = dronesOn ? 1 : 0;
-    droneBus.connect(master);
-    const droneWave = wave(30, k => (k % 2 ? 1 : 0.55) / k);
-    [
-      { f: LOW_A_HZ / 2, detune: 0,   vol: 0.11 },
-      { f: LOW_A_HZ / 2, detune: 2.5, vol: 0.09 },
-      { f: LOW_A_HZ / 4, detune: 0,   vol: 0.16 },
-    ].forEach(d => {
-      const o = ctx.createOscillator();
-      o.setPeriodicWave(droneWave);
-      o.frequency.value = d.f; o.detune.value = d.detune;
-      const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2200;
-      const g = ctx.createGain(); g.gain.value = 0;
-      o.connect(f).connect(g).connect(droneBus);
-      o.start();
-      drones.push({ osc: o, gain: g, base: d.f, vol: d.vol });
-    });
+    comp.threshold.value = -8; comp.ratio.value = 4;
+    comp.connect(ctx.destination);
+    // "bag" is the air pressure: everything goes quiet when it empties
+    bag = ctx.createGain(); bag.gain.value = 0;
+    bag.connect(comp);
+    // A little open-air echo
+    const len = Math.round(ctx.sampleRate * 0.9), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = ir.getChannelData(c);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);
+    }
+    const echo = ctx.createConvolver(); echo.buffer = ir;
+    const wet = ctx.createGain(); wet.gain.value = 0.12;
+    bag.connect(echo).connect(wet).connect(comp);
+    droneBus = ctx.createGain(); droneBus.gain.value = dronesOn ? 0.55 : 0;
+    droneBus.connect(bag);
   }
 
-  function setChanterPitch(immediate) {
-    if (!ctx || !playing) return;
-    const f = LOW_A_HZ * currentNote().ratio;
-    const p = chanterOsc.frequency, t = ctx.currentTime;
-    p.cancelScheduledValues(t);
-    if (immediate) p.setValueAtTime(f, t);
-    else p.setTargetAtTime(f, t, 0.004); // very fast, so grace notes stay crisp
+  function initVoices() {
+    if (sources.length) return;
+    for (const [name, buffer] of Object.entries(loaded)) {
+      const src = ctx.createBufferSource(); src.buffer = buffer; src.loop = true;
+      if (name === 'drones') src.connect(droneBus);
+      else {
+        const g = ctx.createGain(); g.gain.value = 0;
+        src.connect(g).connect(bag); voices[name] = g;
+      }
+      src.start(); sources.push(src);
+    }
+  }
+
+  function setChanterPitch() {
+    if (!playing || !sources.length) return;
+    const name = currentNote().name, t = ctx.currentTime;
+    for (const [n, g] of Object.entries(voices)) {
+      g.gain.cancelScheduledValues(t);
+      g.gain.setTargetAtTime(n === name ? 1 : 0, t, 0.004); // fast, so grace notes stay crisp
+    }
+  }
+
+  // Air pressure: volume and pitch together
+  function blowTo(volume, volTime, fromRate, toRate, rateTime) {
+    const t = ctx.currentTime;
+    bag.gain.cancelScheduledValues(t);
+    bag.gain.setTargetAtTime(volume, t, volTime);
+    for (const s of sources) {
+      s.playbackRate.cancelScheduledValues(t);
+      if (fromRate) s.playbackRate.setValueAtTime(fromRate, t);
+      s.playbackRate.setTargetAtTime(toRate, t, rateTime);
+    }
   }
 
   function startPipes() {
@@ -265,41 +275,19 @@
     if (ctx.state !== 'running') ctx.resume();
     if (playing) return;
     playing = true;
-    const t = ctx.currentTime;
-    drones.forEach((d, i) => {
-      d.osc.frequency.cancelScheduledValues(t);
-      d.osc.frequency.setValueAtTime(d.base * 0.9, t);
-      d.osc.frequency.setTargetAtTime(d.base, t, 0.08);
-      d.gain.gain.cancelScheduledValues(t);
-      d.gain.gain.setValueAtTime(d.gain.gain.value, t);
-      d.gain.gain.setTargetAtTime(d.vol, t + i * 0.05, 0.12);
-    });
-    setChanterPitch(true);
-    chanterGain.gain.cancelScheduledValues(t);
-    chanterGain.gain.setValueAtTime(chanterGain.gain.value, t);
-    chanterGain.gain.setTargetAtTime(0.32, t, 0.05);
+    if (loaded) sound(); else loading.then(() => { if (loaded && playing) sound(); render(); });
     render();
+  }
+  function sound() {
+    initVoices();
+    blowTo(0.9, 0.05, 0.93, 1, 0.06);
+    setChanterPitch();
   }
 
   function stopPipes() {
     if (!ctx || !playing) return;
-    playing = false;
-    const t = ctx.currentTime;
-    // The classic "dying groan" as the bag runs out of air
-    const cf = chanterOsc.frequency;
-    cf.cancelScheduledValues(t); cf.setValueAtTime(cf.value, t);
-    cf.exponentialRampToValueAtTime(cf.value * 0.72, t + 0.6);
-    chanterGain.gain.cancelScheduledValues(t);
-    chanterGain.gain.setValueAtTime(chanterGain.gain.value, t);
-    chanterGain.gain.setTargetAtTime(0, t + 0.15, 0.15);
-    drones.forEach(d => {
-      d.osc.frequency.cancelScheduledValues(t);
-      d.osc.frequency.setValueAtTime(d.osc.frequency.value, t);
-      d.osc.frequency.exponentialRampToValueAtTime(d.base * 0.8, t + 0.8);
-      d.gain.gain.cancelScheduledValues(t);
-      d.gain.gain.setValueAtTime(d.gain.gain.value, t);
-      d.gain.gain.setTargetAtTime(0, t + 0.2, 0.18);
-    });
+    playing = false; held = false;
+    blowTo(0, 0.18, 0, 0.8, 0.35); // the groan as the bag runs out of air
     render();
   }
 
@@ -327,7 +315,7 @@
     holes.forEach(h => h.classList.toggle('covered', covered[+h.dataset.i]));
     const n = currentNote();
     noteEl.textContent = n.name;
-    subEl.textContent = playing ? 'Playing' : 'Pipes stopped – tap Start or touch a hole';
+    subEl.textContent = playing ? (failed ? 'Sound could not load. Check your connection and reopen.' : loaded ? 'Playing' : 'Loading sound…') : 'Pipes stopped – tap Start or touch a hole';
     blowBtn.textContent = playing ? '■ Stop pipes' : '▶ Start pipes';
     blowBtn.classList.toggle('on', playing);
     thumbBtn.innerHTML = 'Back hole (L thumb)<br><b>' + (thumbOpen ? 'OPEN' : 'CLOSED') + '</b>';
@@ -338,7 +326,7 @@
   }
 
   function changed() {
-    setChanterPitch(false);
+    setChanterPitch();
     render();
   }
 
@@ -357,19 +345,28 @@
       if (hole) cover(+hole.dataset.i);
     }
     for (const k of keysDown) cover(k);
+    if (held) next.fill(true);
     let diff = false;
     for (let i = 1; i < 8; i++) if (next[i] !== covered[i]) { covered[i] = next[i]; diff = true; }
     if (diff) changed();
   }
 
   // e.touches always lists every finger still down, so no finger can get stuck or lost
+  // An iPhone cancels every touch when too many fingers land. That only happens when
+  // the player is covering everything, so play Low G until the next new touch.
+  let peak = 0, heldAt = 0;
   function onTouch(e) {
-    const before = points.length;
     points = [...e.touches].map(t => ({ x: t.clientX, y: t.clientY }));
-    if (e.type === 'touchcancel' && before >= 5) {
-      msgEl.textContent = 'This device dropped all your fingers: it can only follow about 5 at once.'
-        + (easy ? ' Use just the lowest finger of each hand.' : ' Switch Fingering to EASY.');
+    if (e.type === 'touchcancel') {
+      if (peak >= 3) {
+        held = true; heldAt = performance.now();
+        msgEl.textContent = 'Too many fingers for this device, so it is holding Low G. Lift them all, then touch again.'
+          + (easy ? '' : ' EASY fingering avoids this.');
+      }
+    } else if (e.type === 'touchstart' && held && performance.now() - heldAt > 400) {
+      held = false; msgEl.textContent = '';
     }
+    peak = points.length ? Math.max(peak, points.length) : 0;
     if (!e.target.closest('button, a')) {
       if (e.cancelable) e.preventDefault();
       if (e.type === 'touchstart' && !playing && e.target.closest('.hole')) startPipes();
@@ -402,7 +399,7 @@
   });
   droneBtn.addEventListener('click', () => {
     dronesOn = !dronesOn;
-    if (droneBus) droneBus.gain.setTargetAtTime(dronesOn ? 1 : 0, ctx.currentTime, 0.05);
+    if (droneBus) droneBus.gain.setTargetAtTime(dronesOn ? 0.55 : 0, ctx.currentTime, 0.05);
     render();
   });
 
@@ -428,7 +425,7 @@
   });
 
   // Exposed for automated testing only
-  window.__bagpipe = { currentNote, covered, get freq() { return chanterOsc && chanterOsc.frequency.value; } };
+  window.__bagpipe = { currentNote, covered, get ctx() { return ctx; }, get out() { return bag; }, get loaded() { return !!loaded; } };
 
   render();
 })();

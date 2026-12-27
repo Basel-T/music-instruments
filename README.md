@@ -30,3 +30,10 @@ Two tenor drones and one bass drone play under the chanter. You can turn them on
 Keyboard: `E R T` (left hand), `U I O P` (right hand), `Q` toggles the thumb hole, `Space` starts and stops.
 
 On iPhone, if you hear nothing, check that the ring/silent switch is not on silent.
+
+## Sound credits
+
+The chanter and drones are recorded samples, retuned and looped for this app (`bagpipe/audio/`), taken from [midi-js-soundfonts](https://github.com/gleitz/midi-js-soundfonts):
+
+- Chanter notes: Fluid Soundfont (FluidR3_GM), [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/)
+- Drones (`drones.wav`): Musyng Kite Soundfont, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/); the adapted file is shared under the same licence
