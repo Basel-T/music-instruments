@@ -31,6 +31,8 @@ Keyboard: `E R T` (left hand), `U I O P` (right hand), `Q` toggles the thumb hol
 
 On iPhone, if you hear nothing, check that the ring/silent switch is not on silent.
 
+The holes below the note change its pitch and tone too: covering them makes it flatter and darker, opening them sharper and brighter. `CENTS`, `NEAREST` and `DARK` in `bagpipe/index.html` set how much; they are estimates, not measurements.
+
 ## Sound credits
 
 The chanter notes and drones are recordings of a real Great Highland bagpipe by IowaSpaceWizard, from the Freesound pack [Great Highland bagpipe samples](https://freesound.org/people/IowaSpaceWizard/packs/29644/) ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)). They were tuned to the pipe scale (Low A = 488 Hz) and looped for this app in `bagpipe/audio/`.

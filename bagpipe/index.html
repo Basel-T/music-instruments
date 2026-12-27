@@ -107,6 +107,12 @@
   #rightHand { order: 1; } .center { order: 2; } #leftHand { order: 3; }
   #msg { font-size: 13px; color: #ffe2a0; text-align: center; max-width: 36ch; }
   #msg:empty { display: none; }
+  /* iPad: about 19 mm from hole to hole, so a hand covers them without stretching */
+  @media (min-width: 600px) and (min-height: 600px) {
+    :root { --hole: 88px; }
+    .hole { width: 98px; height: 98px; }
+    .chanter { gap: 3px; padding: 16px 14px; }
+  }
   @media (max-height: 480px) {
     .label, a.home { display: none; }
     #note { font-size: 13vh; }
@@ -114,14 +120,15 @@
     button, #blow { padding: 9px 14px; }
   }
   @media (orientation: portrait) {
-    :root { --hole: min(10vh, 26vw, 110px); }
+    :root { --hole: min(10vh, 26vw, 88px); }
     #app { grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; gap: 1.5vh 2vw; }
     .center { grid-column: 1 / -1; grid-row: 1; order: 0; min-width: 0; gap: 1vh; }
     #note { font-size: 7vh; }
     .hint, a.home { display: none; }
     button { min-width: 140px; padding: 10px 14px; }
     #blow { padding: 12px 18px; }
-    .hand, .chanter { gap: 1.2vh; }
+    .hand { gap: 1.2vh; }
+    .chanter { gap: min(1.2vh, 10px); }
     .hand { justify-content: flex-start; }
   }
 </style>
@@ -197,13 +204,38 @@
     return firstOpen === -1 ? LOW_G : NOTES[firstOpen];
   }
 
+  // ---------- Holes below the note ----------
+  // The highest open hole picks the note, but the holes below it still colour it:
+  // closing them makes it flatter and darker, opening them sharper and brighter,
+  // and the nearest hole matters most. The amounts are estimates to be tuned by ear.
+  // STD is the usual fingering of each note (1 = covered; thumb, left 3, right 4),
+  // where the recording plays unchanged.
+  const STD = { 'High A': '00011110', 'High G': '10001110', 'F♯': '11001110', 'E': '11101110',
+                'D': '11110001', 'C♯': '11111001', 'B': '11111100', 'Low A': '11111110' };
+  const CENTS = [14, 10, 7, 5, 4, 3, 2];              // flattening per covered hole, nearest first
+  const NEAREST = { 'C♯': 70, 'F♯': 70, 'D': 30, 'High G': 25, 'B': 25 }; // forked notes bend more
+  const DARK = [2.4, 1.8, 1.4, 1.1, 0.9, 0.7, 0.6];   // dB of brightness lost per covered hole
+
+  function colour() {
+    const cov = covered.map((c, i) => i ? c : !thumbOpen);
+    const first = cov.indexOf(false), name = currentNote().name;
+    let cents = 0, bright = 0;
+    if (first >= 0) for (let j = first + 1; j < 8; j++) {
+      const usual = !easy && STD[name][j] === '1';     // EASY: usual = nothing covered below
+      const d = usual - cov[j], k = j - first - 1;     // +1 opened, -1 covered
+      cents += d * (k === 0 && NEAREST[name] || CENTS[k]);
+      bright += d * DARK[k];
+    }
+    return { rate: Math.pow(2, cents * (easy ? 0.5 : 1) / 1200), bright };
+  }
+
   // ---------- Sound ----------
   // Real Great Highland bagpipe recordings, one seamless loop per note, tuned to the pipe scale.
   // All loops run the whole time; fingering only fades between them, so notes
   // change at once with no gap, like the constant air of a real chanter.
   const FILES = { 'Low G': 'low-g', 'Low A': 'low-a', 'B': 'b', 'C♯': 'c', 'D': 'd',
                   'E': 'e', 'F♯': 'f', 'High G': 'high-g', 'High A': 'high-a', drones: 'drones' };
-  let ctx, bag, droneBus, sources = [], voices = {}, loaded = null, failed = false;
+  let ctx, bag, droneBus, body, shelf, sources = [], voices = {}, rates = {}, loaded = null, failed = false;
 
   const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   const loading = Promise.all(Object.entries(FILES).map(async ([name, file]) => {
@@ -232,6 +264,10 @@
     const echo = ctx.createConvolver(); echo.buffer = ir;
     const wet = ctx.createGain(); wet.gain.value = 0.06;
     bag.connect(echo).connect(wet).connect(comp);
+    // Tone of the chanter, moved by the holes below the note
+    body = ctx.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 1100; body.Q.value = 0.8;
+    shelf = ctx.createBiquadFilter(); shelf.type = 'highshelf'; shelf.frequency.value = 2200;
+    body.connect(shelf).connect(bag);
     droneBus = ctx.createGain(); droneBus.gain.value = dronesOn ? 0.55 : 0;
     droneBus.connect(bag);
   }
@@ -243,15 +279,22 @@
       if (name === 'drones') src.connect(droneBus);
       else {
         const g = ctx.createGain(); g.gain.value = 0;
-        src.connect(g).connect(bag); voices[name] = g;
+        src.connect(g).connect(body); voices[name] = g;
       }
-      src.start(); sources.push(src);
+      src.start(); rates[name] = 1; sources.push({ name, src });
     }
   }
 
   function setChanterPitch() {
     if (!playing || !sources.length) return;
-    const name = currentNote().name, t = ctx.currentTime;
+    const name = currentNote().name, t = ctx.currentTime, c = colour();
+    if (rates[name] !== c.rate) {
+      rates[name] = c.rate;
+      const r = sources.find(s => s.name === name).src.playbackRate;
+      r.cancelScheduledValues(t); r.setTargetAtTime(c.rate, t, 0.006);
+    }
+    shelf.gain.setTargetAtTime(c.bright, t, 0.008);
+    body.gain.setTargetAtTime(-c.bright * 0.4, t, 0.008);
     for (const [n, g] of Object.entries(voices)) {
       g.gain.cancelScheduledValues(t);
       g.gain.setTargetAtTime(n === name ? 1 : 0, t, 0.004); // fast, so grace notes stay crisp
@@ -264,9 +307,10 @@
     bag.gain.cancelScheduledValues(t);
     bag.gain.setTargetAtTime(volume, t, volTime);
     for (const s of sources) {
-      s.playbackRate.cancelScheduledValues(t);
-      if (fromRate) s.playbackRate.setValueAtTime(fromRate, t);
-      s.playbackRate.setTargetAtTime(toRate, t, rateTime);
+      const r = s.src.playbackRate, own = rates[s.name];
+      r.cancelScheduledValues(t);
+      if (fromRate) r.setValueAtTime(fromRate * own, t);
+      r.setTargetAtTime(toRate * own, t, rateTime);
     }
   }
 
@@ -280,8 +324,8 @@
   }
   function sound() {
     initVoices();
-    blowTo(1.5, 0.05, 0.93, 1, 0.06);
     setChanterPitch();
+    blowTo(1.5, 0.05, 0.93, 1, 0.06);
   }
 
   function stopPipes() {
@@ -425,7 +469,7 @@
   });
 
   // Exposed for automated testing only
-  window.__bagpipe = { currentNote, covered, get ctx() { return ctx; }, get out() { return bag; }, get loaded() { return !!loaded; } };
+  window.__bagpipe = { currentNote, covered, get ctx() { return ctx; }, get out() { return bag; }, colour, get rates() { return rates; }, get loaded() { return !!loaded; } };
 
   render();
 })();
