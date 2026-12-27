@@ -7,8 +7,8 @@ Virtual instruments that run in the browser on iPhone and iPad (and on computers
 A Great Highland Bagpipe chanter with drones.
 
 - **8 holes**: the back hole (left thumb) plus 7 front holes.
-- **Left side of the screen**: the back-hole button and the 3 top-hand holes (left hand).
-- **Right side of the screen**: the 4 bottom-hand holes (right hand).
+- The phone is held from behind, so the sides are mirrored: the 4 right-hand holes are on the **left** of the screen, and the 3 left-hand holes and back-hole button are on the **right**.
+- **Fingering: REAL** needs one finger per hole (7 touches, for iPad). **Fingering: EASY** (default on phones, which track about 5 touches) lets one finger also cover the holes above it on its side.
 - Hold a finger on a hole to cover it, and lift it to open the hole. You can use as many fingers as you like at once.
 - The back hole is **closed** unless you tap its button to open it (that gives High A).
 - The note comes from the highest open hole, like on a real chanter:

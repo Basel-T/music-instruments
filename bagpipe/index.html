@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="../icons/icon-180.png">
 <link rel="manifest" href="../manifest.webmanifest">
 <title>Bagpipe</title>
-<meta name="claude:search" content="A playable Great Highland bagpipe for iPhone and iPad. Touch and hold the eight chanter holes, split between the left and right sides of the screen, to play notes from Low G to High A over droning tenor and bass drones. Wooden chanter on a red and green tartan background.">
+<meta name="claude:search" content="A playable Great Highland bagpipe for iPhone and iPad. Touch and hold the chanter holes, split between the two sides of the screen, with real or easy fingering, to play notes from Low G to High A over droning tenor and bass drones. Wooden chanter on a red and green tartan background.">
 <style>
   :root {
     --hole: min(17vh, 24vw, 120px);
@@ -102,10 +102,21 @@
   .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
   a.home { color: var(--ivory); opacity: .6; font-size: 13px; text-decoration: none; }
   .hint { font-size: 12px; opacity: .55; text-align: center; max-width: 34ch; }
+  /* The phone is held from behind with the screen facing away from the player,
+     so the left hand reaches the right side of the screen. */
+  #rightHand { order: 1; } .center { order: 2; } #leftHand { order: 3; }
+  #msg { font-size: 13px; color: #ffe2a0; text-align: center; max-width: 36ch; }
+  #msg:empty { display: none; }
+  @media (max-height: 480px) {
+    .label, a.home { display: none; }
+    #note { font-size: 13vh; }
+    .center { gap: 1.4vh; }
+    button, #blow { padding: 9px 14px; }
+  }
   @media (orientation: portrait) {
     :root { --hole: min(10vh, 26vw, 110px); }
     #app { grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; gap: 1.5vh 2vw; }
-    .center { grid-column: 1 / -1; grid-row: 1; min-width: 0; gap: 1vh; }
+    .center { grid-column: 1 / -1; grid-row: 1; order: 0; min-width: 0; gap: 1vh; }
     #note { font-size: 7vh; }
     .hint, a.home { display: none; }
     button { min-width: 140px; padding: 10px 14px; }
@@ -117,7 +128,7 @@
 </head>
 <body>
 <div id="app">
-  <!-- LEFT side: top hand (left hand): back thumb hole + 3 front holes -->
+  <!-- Shown on the RIGHT: top hand (left hand): back thumb hole + 3 front holes -->
   <div class="hand" id="leftHand">
     <button id="thumb" aria-pressed="false">Back hole (L thumb)<br><b>CLOSED</b></button>
     <div class="chanter">
@@ -134,12 +145,14 @@
     <button id="blow">▶ Start pipes</button>
     <div class="row">
       <button id="drones" class="on">Drones: ON</button>
+      <button id="mode">Fingering</button>
     </div>
-    <div class="hint">Hold your fingers on the holes to cover them, just like a real chanter. Lift a finger to open that hole.</div>
+    <div id="msg" role="status"></div>
+    <div class="hint" id="hint"></div>
     <a class="home" href="../index.html">← All instruments</a>
   </div>
 
-  <!-- RIGHT side: bottom hand (right hand): 4 front holes -->
+  <!-- Shown on the LEFT: bottom hand (right hand): 4 front holes -->
   <div class="hand" id="rightHand">
     <div class="chanter">
       <div class="hole" data-i="4"><div class="cup"></div></div>
@@ -298,7 +311,19 @@
   const thumbBtn = document.getElementById('thumb');
   const droneBtn = document.getElementById('drones');
 
+  // iPhones track about 5 touches at once; a 6th cancels all of them. Easy fingering
+  // needs one finger per hand: a finger also covers the holes above it on its side.
+  const modeBtn = document.getElementById('mode');
+  const hintEl = document.getElementById('hint');
+  const msgEl = document.getElementById('msg');
+  let easy = Math.min(screen.width, screen.height) < 600;
+  try { const m = localStorage.getItem('bagpipe-fingering'); if (m) easy = m === 'easy'; } catch (e) {}
+
   function render() {
+    modeBtn.textContent = 'Fingering: ' + (easy ? 'EASY' : 'REAL');
+    hintEl.textContent = easy
+      ? 'One finger per hand is enough: it also covers the holes above it on that side.'
+      : 'Cover each hole with its own finger. Lift a finger to open that hole.';
     holes.forEach(h => h.classList.toggle('covered', covered[+h.dataset.i]));
     const n = currentNote();
     noteEl.textContent = n.name;
@@ -319,42 +344,62 @@
 
   // Multi-touch: every finger on the screen covers whatever hole is under it,
   // and you can slide a finger from one hole to another.
-  const pointers = new Map();
+  let points = [];
   function recompute() {
     const next = new Array(8).fill(false);
-    for (const p of pointers.values()) {
+    const cover = i => {
+      next[i] = true;
+      if (easy) for (let j = i < 4 ? 1 : 4; j < i; j++) next[j] = true;
+    };
+    for (const p of points) {
       const el = document.elementFromPoint(p.x, p.y);
       const hole = el && el.closest('.hole');
-      if (hole) next[+hole.dataset.i] = true;
+      if (hole) cover(+hole.dataset.i);
     }
-    for (const k of keysDown) next[k] = true;
+    for (const k of keysDown) cover(k);
     let diff = false;
     for (let i = 1; i < 8; i++) if (next[i] !== covered[i]) { covered[i] = next[i]; diff = true; }
     if (diff) changed();
   }
 
-  document.addEventListener('pointerdown', e => {
-    if (e.target.closest('button, a')) return;
-    const onHole = e.target.closest('.hole');
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (onHole && !playing) startPipes();
+  // e.touches always lists every finger still down, so no finger can get stuck or lost
+  function onTouch(e) {
+    const before = points.length;
+    points = [...e.touches].map(t => ({ x: t.clientX, y: t.clientY }));
+    if (e.type === 'touchcancel' && before >= 5) {
+      msgEl.textContent = 'This device dropped all your fingers: it can only follow about 5 at once.'
+        + (easy ? ' Use just the lowest finger of each hand.' : ' Switch Fingering to EASY.');
+    }
+    if (!e.target.closest('button, a')) {
+      if (e.cancelable) e.preventDefault();
+      if (e.type === 'touchstart' && !playing && e.target.closest('.hole')) startPipes();
+    }
+    // iOS may only allow sound once a finger lifts
+    if (e.type === 'touchend' && playing && ctx.state !== 'running') ctx.resume();
     recompute();
-    e.preventDefault();
-  }, { passive: false });
-  document.addEventListener('pointermove', e => {
-    if (!pointers.has(e.pointerId)) return;
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  }
+  for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel'])
+    document.addEventListener(t, onTouch, { passive: false });
+
+  // Mouse, for computers
+  const onMouse = e => {
+    if (e.pointerType !== 'mouse') return;
+    if (e.type === 'pointerdown' && !playing && e.target.closest('.hole')) startPipes();
+    points = e.buttons ? [{ x: e.clientX, y: e.clientY }] : [];
     recompute();
-  });
-  const release = e => { if (pointers.delete(e.pointerId)) recompute(); };
-  document.addEventListener('pointerup', release);
-  document.addEventListener('pointercancel', release);
-  document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+  };
+  for (const t of ['pointerdown', 'pointermove', 'pointerup']) document.addEventListener(t, onMouse);
   document.addEventListener('gesturestart', e => e.preventDefault());
   document.addEventListener('contextmenu', e => e.preventDefault());
 
   blowBtn.addEventListener('click', () => playing ? stopPipes() : startPipes());
   thumbBtn.addEventListener('click', () => { thumbOpen = !thumbOpen; changed(); });
+  modeBtn.addEventListener('click', () => {
+    easy = !easy;
+    msgEl.textContent = '';
+    try { localStorage.setItem('bagpipe-fingering', easy ? 'easy' : 'real'); } catch (e) {}
+    recompute(); render();
+  });
   droneBtn.addEventListener('click', () => {
     dronesOn = !dronesOn;
     if (droneBus) droneBus.gain.setTargetAtTime(dronesOn ? 1 : 0, ctx.currentTime, 0.05);
