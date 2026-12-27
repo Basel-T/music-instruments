@@ -33,7 +33,4 @@ On iPhone, if you hear nothing, check that the ring/silent switch is not on sile
 
 ## Sound credits
 
-The chanter and drones are recorded samples, retuned and looped for this app (`bagpipe/audio/`), taken from [midi-js-soundfonts](https://github.com/gleitz/midi-js-soundfonts):
-
-- Chanter notes: Fluid Soundfont (FluidR3_GM), [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/)
-- Drones (`drones.wav`): Musyng Kite Soundfont, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/); the adapted file is shared under the same licence
+The chanter notes and drones are recordings of a real Great Highland bagpipe by IowaSpaceWizard, from the Freesound pack [Great Highland bagpipe samples](https://freesound.org/people/IowaSpaceWizard/packs/29644/) ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)). They were tuned to the pipe scale (Low A = 488 Hz) and looped for this app in `bagpipe/audio/`.

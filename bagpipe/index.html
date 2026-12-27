@@ -182,7 +182,7 @@
     { name: 'Low A',  short: 'A', ratio: 1 },     // only little finger open
   ];
   const LOW_G = { name: 'Low G', short: 'G', ratio: 7/8 }; // every hole covered
-  const LOW_A_HZ = 476; // modern pipe-band pitch for the chanter's Low A
+  const LOW_A_HZ = 488; // Low A of the recorded pipes; the audio files are tuned to it
 
   const covered = new Array(8).fill(false);
   let thumbOpen = false;          // the back hole stays closed until the button opens it
@@ -198,7 +198,7 @@
   }
 
   // ---------- Sound ----------
-  // Recorded notes, one seamless loop each, already tuned to the pipe scale.
+  // Real Great Highland bagpipe recordings, one seamless loop per note, tuned to the pipe scale.
   // All loops run the whole time; fingering only fades between them, so notes
   // change at once with no gap, like the constant air of a real chanter.
   const FILES = { 'Low G': 'low-g', 'Low A': 'low-a', 'B': 'b', 'C♯': 'c', 'D': 'd',
@@ -230,7 +230,7 @@
       for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);
     }
     const echo = ctx.createConvolver(); echo.buffer = ir;
-    const wet = ctx.createGain(); wet.gain.value = 0.12;
+    const wet = ctx.createGain(); wet.gain.value = 0.06;
     bag.connect(echo).connect(wet).connect(comp);
     droneBus = ctx.createGain(); droneBus.gain.value = dronesOn ? 0.55 : 0;
     droneBus.connect(bag);
@@ -280,7 +280,7 @@
   }
   function sound() {
     initVoices();
-    blowTo(0.9, 0.05, 0.93, 1, 0.06);
+    blowTo(1.5, 0.05, 0.93, 1, 0.06);
     setChanterPitch();
   }
 
