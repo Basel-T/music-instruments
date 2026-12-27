@@ -97,8 +97,13 @@
   }
   button.on { background: #a3192b; border-color: #e7b6bd; }
   #blow { font-size: 18px; padding: 16px 22px; }
-  #thumb { min-width: 0; font-size: 13px; padding: 10px 12px; line-height: 1.2; }
-  #thumb.open { background: #c8962c; border-color: #ffe2a0; color: #1b1206; }
+  /* The back hole works the other way round: closed until pressed */
+  #backHole[hidden] { display: none; }
+  #backHole .cup { outline: 3px solid #e0b040; outline-offset: 1px; }
+  #backHole.covered .cup::after { content: 'BACK'; position: absolute; inset: 0; display: grid; place-items: center;
+    font-size: 12px; font-weight: 800; color: #3b2414; }
+  .row button { min-width: 0; flex: 1 0 160px; }
+  .row { max-width: 380px; }
   .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
   a.home { color: var(--ivory); opacity: .6; font-size: 13px; text-decoration: none; }
   .hint { font-size: 12px; opacity: .55; text-align: center; max-width: 34ch; }
@@ -112,6 +117,8 @@
     :root { --hole: 88px; }
     .hole { width: 98px; height: 98px; }
     .chanter { gap: 3px; padding: 16px 14px; }
+    /* bring both hands in towards the middle */
+    #rightHand { padding-left: 9vw; } #leftHand { padding-right: 9vw; }
   }
   @media (max-height: 480px) {
     .label, a.home { display: none; }
@@ -119,6 +126,7 @@
     .center { gap: 1.4vh; }
     button, #blow { padding: 9px 14px; }
   }
+  @media (max-width: 599px) { .label { display: none; } }
   @media (orientation: portrait) {
     :root { --hole: min(10vh, 26vw, 88px); }
     #app { grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; gap: 1.5vh 2vw; }
@@ -137,8 +145,8 @@
 <div id="app">
   <!-- Shown on the RIGHT: top hand (left hand): back thumb hole + 3 front holes -->
   <div class="hand" id="leftHand">
-    <button id="thumb" aria-pressed="false">Back hole (L thumb)<br><b>CLOSED</b></button>
     <div class="chanter">
+      <div class="hole covered" id="backHole" data-i="0" hidden><div class="cup"></div></div>
       <div class="hole" data-i="1"><div class="cup"></div></div>
       <div class="hole" data-i="2"><div class="cup"></div></div>
       <div class="hole" data-i="3"><div class="cup"></div></div>
@@ -153,6 +161,8 @@
     <div class="row">
       <button id="drones" class="on">Drones: ON</button>
       <button id="mode">Fingering</button>
+      <button id="thumb">Back hole</button>
+      <button id="lower">Lower holes</button>
     </div>
     <div id="msg" role="status"></div>
     <div class="hint" id="hint"></div>
@@ -192,7 +202,9 @@
   const LOW_A_HZ = 488; // Low A of the recorded pipes; the audio files are tuned to it
 
   const covered = new Array(8).fill(false);
-  let thumbOpen = false;          // the back hole stays closed until the button opens it
+  let thumbOpen = false;          // the back hole opens only while it is pressed
+  let backOn = false;             // is the back hole shown on the chanter?
+  let lowerOn = true;             // do the holes below the note change its sound?
   let playing = false;
   let dronesOn = true;
   let held = false;               // device dropped a full handful of fingers: keep Low G
@@ -220,7 +232,7 @@
     const cov = covered.map((c, i) => i ? c : !thumbOpen);
     const first = cov.indexOf(false), name = currentNote().name;
     let cents = 0, bright = 0;
-    if (first >= 0) for (let j = first + 1; j < 8; j++) {
+    if (lowerOn && first >= 0) for (let j = first + 1; j < 8; j++) {
       const usual = !easy && STD[name][j] === '1';     // EASY: usual = nothing covered below
       const d = usual - cov[j], k = j - first - 1;     // +1 opened, -1 covered
       cents += d * (k === 0 && NEAREST[name] || CENTS[k]);
@@ -349,6 +361,13 @@
   const hintEl = document.getElementById('hint');
   const msgEl = document.getElementById('msg');
   let easy = Math.min(screen.width, screen.height) < 600;
+  const lowerBtn = document.getElementById('lower');
+  const backHole = document.getElementById('backHole');
+  const save = (k, v) => { try { localStorage.setItem('bagpipe-' + k, v); } catch (e) {} };
+  try {
+    backOn = localStorage.getItem('bagpipe-back') === 'on';
+    lowerOn = localStorage.getItem('bagpipe-lower') !== 'off';
+  } catch (e) {}
   try { const m = localStorage.getItem('bagpipe-fingering'); if (m) easy = m === 'easy'; } catch (e) {}
 
   function render() {
@@ -362,9 +381,12 @@
     subEl.textContent = playing ? (failed ? 'Sound could not load. Check your connection and reopen.' : loaded ? 'Playing' : 'Loading sound…') : 'Pipes stopped – tap Start or touch a hole';
     blowBtn.textContent = playing ? '■ Stop pipes' : '▶ Start pipes';
     blowBtn.classList.toggle('on', playing);
-    thumbBtn.innerHTML = 'Back hole (L thumb)<br><b>' + (thumbOpen ? 'OPEN' : 'CLOSED') + '</b>';
-    thumbBtn.classList.toggle('open', thumbOpen);
-    thumbBtn.setAttribute('aria-pressed', String(thumbOpen));
+    backHole.hidden = !backOn;
+    backHole.classList.toggle('covered', !thumbOpen);
+    thumbBtn.textContent = 'Back hole: ' + (backOn ? 'ON' : 'OFF');
+    thumbBtn.classList.toggle('on', backOn);
+    lowerBtn.textContent = 'Lower holes: ' + (lowerOn ? 'ON' : 'OFF');
+    lowerBtn.classList.toggle('on', lowerOn);
     droneBtn.textContent = 'Drones: ' + (dronesOn ? 'ON' : 'OFF');
     droneBtn.classList.toggle('on', dronesOn);
   }
@@ -389,8 +411,10 @@
       if (hole) cover(+hole.dataset.i);
     }
     for (const k of keysDown) cover(k);
-    if (held) next.fill(true);
-    let diff = false;
+    if (held) { next.fill(true); next[0] = false; }
+    // Pressing the back hole opens it, the opposite of the others
+    let diff = thumbOpen !== (backOn && next[0]);
+    thumbOpen = backOn && next[0];
     for (let i = 1; i < 8; i++) if (next[i] !== covered[i]) { covered[i] = next[i]; diff = true; }
     if (diff) changed();
   }
@@ -434,12 +458,17 @@
   document.addEventListener('contextmenu', e => e.preventDefault());
 
   blowBtn.addEventListener('click', () => playing ? stopPipes() : startPipes());
-  thumbBtn.addEventListener('click', () => { thumbOpen = !thumbOpen; changed(); });
+  thumbBtn.addEventListener('click', () => {
+    backOn = !backOn; save('back', backOn ? 'on' : 'off'); recompute(); render();
+  });
+  lowerBtn.addEventListener('click', () => {
+    lowerOn = !lowerOn; save('lower', lowerOn ? 'on' : 'off'); changed();
+  });
   modeBtn.addEventListener('click', () => {
     easy = !easy;
     msgEl.textContent = '';
-    try { localStorage.setItem('bagpipe-fingering', easy ? 'easy' : 'real'); } catch (e) {}
-    recompute(); render();
+    save('fingering', easy ? 'easy' : 'real');
+    recompute(); changed();
   });
   droneBtn.addEventListener('click', () => {
     dronesOn = !dronesOn;
@@ -448,14 +477,13 @@
   });
 
   // Keyboard (for a computer or an iPad keyboard): hold keys to cover holes
-  // Left hand: E R T   Right hand: U I O P   Thumb: Q toggles   Space: start/stop
-  const KEYMAP = { e: 1, r: 2, t: 3, u: 4, i: 5, o: 6, p: 7 };
+  // Left hand: E R T   Right hand: U I O P   Back hole: hold Q to open   Space: start/stop
+  const KEYMAP = { q: 0, e: 1, r: 2, t: 3, u: 4, i: 5, o: 6, p: 7 };
   const keysDown = new Set();
   document.addEventListener('keydown', e => {
     if (e.repeat) return;
     const k = e.key.toLowerCase();
     if (k === ' ') { e.preventDefault(); playing ? stopPipes() : startPipes(); return; }
-    if (k === 'q') { thumbOpen = !thumbOpen; changed(); return; }
     if (k in KEYMAP) { if (!playing) startPipes(); keysDown.add(KEYMAP[k]); recompute(); }
   });
   document.addEventListener('keyup', e => {

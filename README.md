@@ -7,10 +7,11 @@ Virtual instruments that run in the browser on iPhone and iPad (and on computers
 A Great Highland Bagpipe chanter with drones.
 
 - **8 holes**: the back hole (left thumb) plus 7 front holes.
-- The phone is held from behind, so the sides are mirrored: the 4 right-hand holes are on the **left** of the screen, and the 3 left-hand holes and back-hole button are on the **right**.
+- The phone is held from behind, so the sides are mirrored: the 4 right-hand holes are on the **left** of the screen, and the 3 left-hand holes and back hole are on the **right**.
 - **Fingering: REAL** needs one finger per hole (7 touches, for iPad). **Fingering: EASY** (default on phones, which track about 5 touches) lets one finger also cover the holes above it on its side.
 - Hold a finger on a hole to cover it, and lift it to open the hole. You can use as many fingers as you like at once.
-- The back hole is **closed** unless you tap its button to open it (that gives High A).
+- **Back hole: ON** adds the back hole above the three left-hand holes. It works the other way round: closed until you press it, open (High A) while you hold it. When OFF it always stays closed.
+- **Lower holes: ON/OFF** sets whether the holes below the note change its sound.
 - The note comes from the highest open hole, like on a real chanter:
 
 | Highest open hole | Note |
@@ -27,7 +28,7 @@ A Great Highland Bagpipe chanter with drones.
 
 Two tenor drones and one bass drone play under the chanter. You can turn them on or off.
 
-Keyboard: `E R T` (left hand), `U I O P` (right hand), `Q` toggles the thumb hole, `Space` starts and stops.
+Keyboard: `E R T` (left hand), `U I O P` (right hand), hold `Q` to open the back hole when it is on, `Space` starts and stops.
 
 On iPhone, if you hear nothing, check that the ring/silent switch is not on silent.
 
