@@ -38,6 +38,20 @@
     box-shadow: inset 0 0 0 .02em #55595e; color: #b9b5aa; font-weight: 800; }
   .hit .head { filter: brightness(.86); }
   .rimhit { filter: brightness(1.25) saturate(0); }
+  #panel[hidden] { display: none; }
+  #panel { position: fixed; inset: 0; z-index: 5; overflow-y: auto; touch-action: pan-y; background: #123a20;
+    padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  #panel > * { max-width: 620px; margin-inline: auto; }
+  #panel header { display: flex; justify-content: space-between; align-items: center; }
+  #panel h1 { margin: 0; font-size: 28px; }
+  #panel p { font-size: 16px; line-height: 1.45; }
+  #panel #say { font-weight: 700; color: #ffe27a; min-height: 1.45em; }
+  #panel button { font-family: inherit; font-size: 15px; font-weight: 700; min-height: 44px; padding: 8px 14px; border-radius: 12px;
+    color: #fff; background: #1f5a34; border: 2px solid #4d8a62; }
+  #panel button.rec { background: #b3202c; border-color: #e58f96; }
+  #panel button:disabled { opacity: .45; }
+  .own { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 0; border-top: 1px solid #4d8a62; }
+  .own span { flex: 1 1 150px; font-size: 16px; } .own b { display: block; font-size: 18px; }
   @media (max-height: 480px) { #status { display: none; } nav a, nav button { padding: 6px 12px; min-height: 40px; font-size: 14px; } }
 </style>
 </head>
@@ -47,10 +61,19 @@
     <a href="../index.html">← Instruments</a>
     <button id="rims">Rims</button>
     <button id="roll">Hold to roll</button>
+    <button id="mine">My drums</button>
   </nav>
   <div id="stage"></div>
   <p id="status" role="status">Loading sound…</p>
 </div>
+<section id="panel" hidden aria-label="My drums">
+  <header><h1>My drums</h1><button id="close">Done</button></header>
+  <p>Use the sound of your own drums. Go somewhere quiet, hold the device about half a metre from the drum, tap Record, hit the drum once, and let it ring. Or tap File to pick a recording or video of one hit.</p>
+  <p id="say" role="status"></p>
+  <div id="rows"></div>
+  <p>Your sounds are kept on this device only.</p>
+  <input type="file" id="pick" accept="audio/*,video/*" hidden>
+</section>
 <script>
 (() => {
   // Head radius and centre of each drum, in inches, as the player looks down at them.
@@ -66,14 +89,14 @@
 
   // ---------- Sound ----------
   const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-  const buffers = {}, last = {}, log = [];
+  const buffers = {}, builtIn = {}, last = {}, log = [];
   let ctx, out;
   Promise.all(NAMES.flatMap(d => ['hit', 'rim'].map(async kind => {
     const r = await fetch('audio/' + d + '-' + kind + '.wav');
     if (!r.ok) throw new Error(r.status);
     const data = await r.arrayBuffer();
     buffers[d + '-' + kind] = await new Promise((ok, no) => new Offline(1, 1, 44100).decodeAudioData(data, ok, no));
-  }))).then(() => { status.textContent = 'Tap the drums. Slide a finger across them for a sweep.'; },
+  }))).then(loadMine).then(() => { status.textContent = 'Tap the drums. Slide a finger across them for a sweep.'; },
             () => { status.textContent = 'Sound could not load. Check your connection and reopen.'; });
 
   function wake() {
@@ -171,10 +194,11 @@
 
   // Browsers can hand a touch near a button to that button, so go by where the finger really is
   document.addEventListener('touchstart', e => {
+    if (!$('panel').hidden) return;
     const top = stage.getBoundingClientRect().top;
     for (const t of e.changedTouches) if (t.clientY >= top) { e.preventDefault(); down(t.identifier, t.clientX, t.clientY); }
   }, { passive: false });
-  document.addEventListener('touchmove', e => { e.preventDefault(); for (const t of e.changedTouches) move(t.identifier, t.clientX, t.clientY); }, { passive: false });
+  document.addEventListener('touchmove', e => { if (!$('panel').hidden) return; e.preventDefault(); for (const t of e.changedTouches) move(t.identifier, t.clientX, t.clientY); }, { passive: false });
   for (const n of ['touchend', 'touchcancel']) document.addEventListener(n, e => {
     for (const t of e.changedTouches) up(t.identifier);
     if (ctx && ctx.state !== 'running') ctx.resume(); // iOS may only allow sound once a finger lifts
@@ -191,6 +215,109 @@
   });
   addEventListener('keyup', e => up(e.code));
   document.addEventListener('visibilitychange', () => { if (document.hidden) for (const id of [...fingers.keys()]) up(id); });
+
+  // ---------- My drums: the player's own recordings, kept in this browser ----------
+  const TITLES = { spock: ['Spock', 'the smallest'], 1: ['Drum 1', 'inside right'], 2: ['Drum 2', 'inside left'], 3: ['Drum 3', 'outside right'], 4: ['Drum 4', 'outside left, the biggest'] };
+  const say = t => { $('say').textContent = t; };
+  let busy = false, picking = null;
+  const db = new Promise((ok, no) => {
+    const r = indexedDB.open('tenors', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('mine');
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  });
+  db.catch(() => {});
+  const store = async (mode, fn) => {
+    const tx = (await db).transaction('mine', mode), q = fn(tx.objectStore('mine'));
+    return new Promise((ok, no) => { tx.oncomplete = () => ok(q.result); tx.onerror = tx.onabort = () => no(tx.error); });
+  };
+  function use(d, hit) { // hit: { data, rate }
+    const b = new Offline(1, 1, 44100).createBuffer(1, hit.data.length, hit.rate);
+    b.getChannelData(0).set(hit.data); buffers[d + '-hit'] = b;
+  }
+  async function loadMine() {
+    for (const d of NAMES) builtIn[d] = buffers[d + '-hit'];
+    try { for (const d of NAMES) { const h = await store('readonly', o => o.get(d)); if (h) use(d, h); } } catch (e) {}
+    rows();
+  }
+
+  // Cut one clean hit out of a recording: start just before the loudest stroke, end when it fades into the background
+  function cut(buffer) {
+    const rate = buffer.sampleRate, n = buffer.length, x = new Float32Array(n);
+    for (let c = 0; c < buffer.numberOfChannels; c++) { const ch = buffer.getChannelData(c); for (let i = 0; i < n; i++) x[i] += ch[i] / buffer.numberOfChannels; }
+    const w = Math.round(rate * .01), env = [];
+    for (let i = 0; i + w <= n; i += w) { let m = 0; for (let j = i; j < i + w; j++) m = Math.max(m, Math.abs(x[j])); env.push(m); }
+    const peak = Math.max(0, ...env), top = env.indexOf(peak), noise = env.slice().sort((a, b) => a - b)[Math.floor(env.length * .2)] || 0;
+    if (peak < .02) return 'I could not hear a hit. Move closer and try again.';
+    if (peak < noise * 5) return 'There is too much noise around the hit. Try somewhere quieter.';
+    let a = top; while (a > 0 && top - a < 5 && env[a - 1] > peak * .15) a--;
+    let i = Math.max(0, (a - 1) * w); while (i < n && Math.abs(x[i]) < peak * .08) i++;
+    let e = top; const floor = Math.max(peak * .006, noise * 1.3);
+    while (e < env.length && e - top < 250 && (env[e] > floor || (env[e + 1] || 0) > floor)) {
+      if (e - top > 12 && env[e] > peak * .3 && env[e] > 3 * env[e - 2]) break; // a second stroke
+      e++;
+    }
+    const start = Math.max(0, i - Math.round(rate * .001)), data = x.slice(start, Math.max(start + w * 8, Math.min(n, e * w)));
+    const fade = Math.min(Math.round(rate * .06), data.length >> 1);
+    for (let k = 0; k < data.length; k++) data[k] *= .92 / peak * Math.min(1, (data.length - k) / fade);
+    return { data, rate };
+  }
+  async function take(d, bytes) {
+    let b;
+    try { b = await new Promise((ok, no) => new Offline(1, 1, 44100).decodeAudioData(bytes, ok, no)); }
+    catch (e) { say('This file has no sound I can read. Try another one.'); return; }
+    const hit = cut(b);
+    if (typeof hit === 'string') { say(hit); return; }
+    use(d, hit);
+    let kept = true; try { await store('readwrite', o => o.put(hit, d)); } catch (e) { kept = false; }
+    rows(); play(d, 'hit');
+    say(TITLES[d][0] + (kept ? ' now uses your sound.' : ' uses your sound, but this browser could not save it for next time.'));
+  }
+  async function record(d) {
+    if (busy) return;
+    const session = navigator.audioSession, type = t => { try { if (session) session.type = t; } catch (e) {} };
+    let mic;
+    busy = true; rows(d); say('Allow the microphone if asked…');
+    try {
+      type('play-and-record');
+      mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      const rec = new MediaRecorder(mic), parts = [];
+      rec.ondataavailable = e => parts.push(e.data);
+      const done = new Promise(ok => { rec.onstop = ok; });
+      rec.start();
+      await new Promise(r => setTimeout(r, 400));
+      say('Hit ' + TITLES[d][0] + ' once now, and let it ring…');
+      await new Promise(r => setTimeout(r, 4000));
+      rec.stop(); await done;
+      mic.getTracks().forEach(t => t.stop()); mic = null; type('playback');
+      say('Listening back…');
+      await take(d, await new Blob(parts, { type: rec.mimeType }).arrayBuffer());
+    } catch (e) {
+      say('The microphone is not available here. Open the app in Safari and allow the microphone, or use File.');
+    }
+    if (mic) mic.getTracks().forEach(t => t.stop());
+    type('playback'); busy = false; rows();
+  }
+  function rows(active) {
+    $('rows').replaceChildren(...['spock', '1', '2', '3', '4'].map(d => {
+      const own = builtIn[d] && buffers[d + '-hit'] !== builtIn[d], row = document.createElement('div'); row.className = 'own';
+      row.innerHTML = '<span><b>' + TITLES[d][0] + '</b>' + TITLES[d][1] + ' · ' + (own ? 'your sound' : 'app sound') + '</span>';
+      const add = (text, fn, cls) => { const b = document.createElement('button'); b.textContent = text; b.disabled = busy; if (cls) b.className = cls; b.onclick = fn; b.dataset.do = text + d; row.append(b); };
+      add(active === d ? 'Recording' : 'Record', () => record(d), 'rec');
+      add('File', () => { picking = d; $('pick').click(); });
+      add('Play', () => play(d, 'hit'));
+      if (own) add('Remove', async () => {
+        buffers[d + '-hit'] = builtIn[d]; try { await store('readwrite', o => o.delete(d)); } catch (e) {}
+        rows(); say(TITLES[d][0] + ' is back to the app sound.');
+      });
+      return row;
+    }));
+  }
+  $('pick').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (f && picking) { say('Reading the file…'); await take(picking, await f.arrayBuffer()); }
+  });
+  $('mine').addEventListener('click', () => { for (const id of [...fingers.keys()]) up(id); wake(); say(''); rows(); $('panel').hidden = false; });
+  $('close').addEventListener('click', () => { if (!busy) $('panel').hidden = true; });
 
   // ---------- Options ----------
   for (const [k, text] of [['rims', 'Rims'], ['roll', 'Hold to roll']]) {

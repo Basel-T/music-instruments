@@ -42,6 +42,8 @@ Five marching tenor drums (quints), seen from the player's side: 6" spock in the
 - **Hold to roll: ON** turns a held finger into a roll.
 - Slide across the drums for a sweep. Turning the device upright rearranges the drums to fit.
 
+- **My drums** replaces any drum with your own recording, from the microphone or from an audio or video file. The hit is cut out automatically and kept in that browser (IndexedDB). Rolls use it too.
+
 Keyboard: `1`-`4` are the drums, `5` the spock, `Shift` plays the rim.
 
 ## Sound credits
