@@ -48,4 +48,4 @@ Keyboard: `1`-`4` are the drums, `5` the spock, `Shift` plays the rim.
 
 The chanter notes and drones are recordings of a real Great Highland bagpipe by IowaSpaceWizard, from the Freesound pack [Great Highland bagpipe samples](https://freesound.org/people/IowaSpaceWizard/packs/29644/) ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)). They were tuned to the pipe scale (Low A = 488 Hz) and looped for this app in `bagpipe/audio/`.
 
-The tenor drum recordings come from the "Marching Tenor" kit in MuseScore's MS Basic / MuseScore_General SoundFont (MIT licence, see `tenors/audio/LICENSE.txt`).
+Each tenor drum combines two recordings: the mallet strike and rim click from the "Marching Tenor" kit in MuseScore's MS Basic / MuseScore_General SoundFont (MIT licence, see `tenors/audio/LICENSE.txt`), and the ring of a single-headed drum from [Rototoms](https://freesound.org/people/vladimirugel/packs/26230/) by vladimirugel (CC0), tuned to F♯5, A4, F♯4, D4 and B♭3.
