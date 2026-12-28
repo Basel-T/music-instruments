@@ -34,6 +34,18 @@ On iPhone, if you hear nothing, check that the ring/silent switch is not on sile
 
 The holes below the note change its pitch and tone too: covering them makes it flatter and darker, opening them sharper and brighter. `CENTS`, `NEAREST` and `DARK` in `bagpipe/index.html` set how much; they are estimates, not measurements.
 
+## Multi-tenor (`tenors/`)
+
+Five marching tenor drums (quints), seen from the player's side: 6" spock in the middle, 10" (1) and 12" (2) inside, 13" (3) and 14" (4) outside.
+
+- Tap a head for a stroke, or the metal rim for a rim click. **Rims: OFF** makes the whole drum a head.
+- **Hold to roll: ON** turns a held finger into a roll.
+- Slide across the drums for a sweep. Turning the device upright rearranges the drums to fit.
+
+Keyboard: `1`-`4` are the drums, `5` the spock, `Shift` plays the rim.
+
 ## Sound credits
 
 The chanter notes and drones are recordings of a real Great Highland bagpipe by IowaSpaceWizard, from the Freesound pack [Great Highland bagpipe samples](https://freesound.org/people/IowaSpaceWizard/packs/29644/) ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)). They were tuned to the pipe scale (Low A = 488 Hz) and looped for this app in `bagpipe/audio/`.
+
+The tenor drum recordings come from the "Marching Tenor" kit in MuseScore's MS Basic / MuseScore_General SoundFont (MIT licence, see `tenors/audio/LICENSE.txt`).
